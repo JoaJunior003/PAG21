@@ -35,6 +35,7 @@ main { max-width: 960px; margin: 0 auto; padding: 24px 20px 40px; }
 .controls input:focus, .controls select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 .level { margin-top: 28px; }
+.controls { margin-top: 18px; }
 .level-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
 .level-head h2 { margin: 0; font-size: 20px; }
 .level-count { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -74,3 +75,33 @@ footer { text-align: center; color: var(--muted); font-size: 13px; padding: 20px
   .c-rating { grid-column: 3; grid-row: 1; width: auto; }
   .c-topic { grid-column: 2 / span 2; }
 }
+
+/* ---- Codeforces connect ---- */
+.cf { margin-top: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; }
+.cf-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.cf-row[hidden] { display: none; }
+.cf input { flex: 1; min-width: 180px; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 9px 12px; font: inherit; }
+.cf input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cf-info { flex: 1; font-weight: 600; }
+.btn { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+  padding: 9px 16px; font: inherit; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:disabled { opacity: .6; cursor: default; }
+.cf-msg { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.cf-msg:empty { display: none; }
+.cf-msg.error { color: #ff7a7a; }
+
+/* ---- Level tabs ---- */
+.tabs { display: flex; gap: 10px; margin-top: 26px; overflow-x: auto; padding-bottom: 2px; }
+.tab { flex: 1; min-width: 96px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: var(--surface); color: var(--muted); border: 1px solid var(--border); border-radius: 12px;
+  padding: 12px 10px; font: inherit; cursor: pointer; transition: border-color .15s, color .15s; }
+.tab:hover { color: var(--text); border-color: #3a4357; }
+.tab.active { color: var(--text); border-color: var(--accent); background: var(--surface2);
+  box-shadow: inset 0 -3px 0 var(--accent); }
+.tab-r { font-size: 20px; font-weight: 700; }
+.tab-c { font-size: 12px; font-variant-numeric: tabular-nums; }
+.level-head { margin-top: 4px; }
+input[type=checkbox]:disabled { cursor: default; opacity: 1; }

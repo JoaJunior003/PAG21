@@ -9,21 +9,36 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#top">PAG<span>21</span></a>
-    <nav id="nav" aria-label="Levels"></nav>
   </header>
 
   <main id="top">
     <section class="hero">
       <h1>PAG21 Practice Sheet</h1>
-      <p>A hand-picked set of Codeforces problems, level by level. Solve, tick, repeat.</p>
+      <p>A hand-picked set of Codeforces problems, level by level.</p>
+
       <div class="overall">
         <div class="overall-text"><strong id="overallCount">0 / 0</strong> solved <span id="overallPct">0%</span></div>
         <div class="bar"><div id="overallBar" class="fill"></div></div>
       </div>
+
+      <div class="cf">
+        <div id="cfForm" class="cf-row">
+          <input id="cfHandle" type="text" placeholder="Codeforces handle" autocomplete="off" spellcheck="false" aria-label="Codeforces handle">
+          <button id="cfConnect" class="btn primary">Connect</button>
+        </div>
+        <div id="cfConnected" class="cf-row" hidden>
+          <span id="cfInfo" class="cf-info"></span>
+          <button id="cfSync" class="btn">Sync</button>
+          <button id="cfDisconnect" class="btn">Disconnect</button>
+        </div>
+        <p id="cfMsg" class="cf-msg">Connect your Codeforces handle to tick problems automatically when you solve them.</p>
+      </div>
     </section>
 
+    <div id="tabs" class="tabs" role="tablist" aria-label="Difficulty"></div>
+
     <section class="controls">
-      <input id="search" type="search" placeholder="Search problems…" aria-label="Search">
+      <input id="search" type="search" placeholder="Search in this level…" aria-label="Search">
       <select id="topicSel" aria-label="Topic"></select>
       <select id="statusSel" aria-label="Status">
         <option value="all">All</option>

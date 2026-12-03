@@ -1,21 +1,36 @@
-// PAG21 — loads problems.json, tracks solved problems in localStorage.
-const STORAGE_KEY = "pag21-solved";
+// PAG21 — loads problems.json, shows one difficulty level at a time,
+// and (optionally) auto-ticks problems using the public Codeforces API.
+const KEYS = {
+  manual: "pag21-solved",     // ticks made by hand (when not connected)
+  handle: "pag21-cf-handle",  // connected Codeforces handle
+  cf: "pag21-cf-solved",      // cached list of problems solved on Codeforces
+  sync: "pag21-cf-synced",    // time of last successful sync
+  level: "pag21-level",       // last selected difficulty
+};
 const $ = (sel) => document.querySelector(sel);
 
 let problems = [];
-let solved = new Set();
+let manual = new Set();
+let cfSolved = new Set();
+let handle = "";
+let level = null;
+let lastSync = 0;
 const filters = { q: "", topic: "all", status: "all" };
 
 // ---------- storage ----------
-function loadSolved() {
-  try { solved = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]")); }
-  catch (e) { solved = new Set(); }
+function read(key, fallback) {
+  try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+  catch (e) { return fallback; }
 }
-function saveSolved() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...solved])); } catch (e) {}
+function write(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 
 // ---------- helpers ----------
+const isSolved = (id) => manual.has(id) || cfSolved.has(id);
+const ratings = () => [...new Set(problems.map((p) => p.rating))].sort((a, b) => a - b);
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
 // "1744C" -> https://codeforces.com/problemset/problem/1744/C (or use an explicit "url" field)
 function problemUrl(p) {
   if (p.url) return p.url;
@@ -28,59 +43,158 @@ function el(tag, cls, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
-const ratings = () => [...new Set(problems.map((p) => p.rating))].sort((a, b) => a - b);
-const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
+// ---------- Codeforces sync ----------
+// Returns the Set of our problem ids that this handle has solved (verdict OK).
+async function fetchSolved(h) {
+  const ours = new Set(problems.map((p) => p.id));
+  let data;
+  try {
+    const res = await fetch(`https://codeforces.com/api/user.status?handle=${encodeURIComponent(h)}`);
+    data = await res.json();
+  } catch (e) {
+    throw new Error("Could not reach Codeforces. Check your connection and try again.");
+  }
+  if (data.status !== "OK") throw new Error(data.comment || "Codeforces returned an error.");
+  const solved = new Set();
+  data.result.forEach((s) => {
+    if (s.verdict !== "OK" || !s.problem.contestId) return;
+    const id = `${s.problem.contestId}${s.problem.index}`;
+    if (ours.has(id)) solved.add(id);
+  });
+  return solved;
+}
+
+function setMsg(text, isError) {
+  const m = $("#cfMsg");
+  m.textContent = text;
+  m.classList.toggle("error", !!isError);
+}
+
+async function syncNow() {
+  if (!handle) return;
+  const btn = $("#cfSync");
+  btn.disabled = true;
+  setMsg("Syncing with Codeforces…");
+  try {
+    cfSolved = await fetchSolved(handle);
+    lastSync = Date.now();
+    write(KEYS.cf, [...cfSolved]);
+    write(KEYS.sync, lastSync);
+    setMsg("Synced just now. New accepted solutions tick automatically.");
+    render();
+  } catch (e) {
+    setMsg(e.message, true);
+  }
+  btn.disabled = false;
+}
+
+async function connect() {
+  const h = $("#cfHandle").value.trim();
+  if (!h) return setMsg("Enter your Codeforces handle first.", true);
+  const btn = $("#cfConnect");
+  btn.disabled = true;
+  setMsg("Checking handle…");
+  try {
+    cfSolved = await fetchSolved(h);
+    handle = h;
+    lastSync = Date.now();
+    write(KEYS.handle, handle);
+    write(KEYS.cf, [...cfSolved]);
+    write(KEYS.sync, lastSync);
+    setMsg("Connected. New accepted solutions tick automatically.");
+    render();
+  } catch (e) {
+    setMsg(e.message, true);
+  }
+  btn.disabled = false;
+}
+
+function disconnect() {
+  handle = "";
+  cfSolved = new Set();
+  lastSync = 0;
+  try { [KEYS.handle, KEYS.cf, KEYS.sync].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+  $("#cfHandle").value = "";
+  setMsg("Disconnected. You can tick problems manually again.");
+  render();
+}
 
 // ---------- rendering ----------
+function renderCf() {
+  const on = !!handle;
+  $("#cfForm").hidden = on;
+  $("#cfConnected").hidden = !on;
+  if (on) $("#cfInfo").textContent = `Connected as ${handle}`;
+}
+
 function renderOverall() {
-  const done = problems.filter((p) => solved.has(p.id)).length;
+  const done = problems.filter((p) => isSolved(p.id)).length;
   $("#overallCount").textContent = `${done} / ${problems.length}`;
   $("#overallPct").textContent = `${pct(done, problems.length)}%`;
   $("#overallBar").style.width = `${pct(done, problems.length)}%`;
 }
 
-function renderNav() {
-  const nav = $("#nav");
-  nav.textContent = "";
+function renderTabs() {
+  const tabs = $("#tabs");
+  tabs.textContent = "";
   ratings().forEach((r) => {
-    const a = el("a", "", String(r));
-    a.href = `#level-${r}`;
-    nav.appendChild(a);
+    const all = problems.filter((p) => p.rating === r);
+    const done = all.filter((p) => isSolved(p.id)).length;
+    const b = el("button", "tab" + (r === level ? " active" : ""));
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", r === level);
+    b.append(el("span", "tab-r", String(r)), el("span", "tab-c", `${done}/${all.length}`));
+    b.addEventListener("click", () => {
+      level = r;
+      write(KEYS.level, r);
+      render();
+    });
+    tabs.appendChild(b);
   });
 }
 
 function renderTopics() {
   const sel = $("#topicSel");
+  const current = filters.topic;
   sel.textContent = "";
   sel.appendChild(new Option("All topics", "all"));
-  [...new Set(problems.map((p) => p.topic))].sort().forEach((t) => sel.appendChild(new Option(t, t)));
+  const inLevel = problems.filter((p) => p.rating === level);
+  [...new Set(inLevel.map((p) => p.topic))].sort().forEach((t) => sel.appendChild(new Option(t, t)));
+  // keep the chosen topic only if it exists in this level
+  sel.value = [...sel.options].some((o) => o.value === current) ? current : "all";
+  filters.topic = sel.value;
 }
 
 function matches(p) {
   if (filters.topic !== "all" && p.topic !== filters.topic) return false;
-  if (filters.status === "solved" && !solved.has(p.id)) return false;
-  if (filters.status === "unsolved" && solved.has(p.id)) return false;
+  if (filters.status === "solved" && !isSolved(p.id)) return false;
+  if (filters.status === "unsolved" && isSolved(p.id)) return false;
   const q = filters.q.trim().toLowerCase();
   return !q || p.title.toLowerCase().includes(q) || p.id.toLowerCase().includes(q) || p.topic.toLowerCase().includes(q);
 }
 
 function renderRow(p, index) {
-  const done = solved.has(p.id);
+  const done = isSolved(p.id);
   const tr = el("tr", done ? "done" : "");
 
   const tdCheck = el("td", "c-check");
   const box = el("input");
   box.type = "checkbox";
   box.checked = done;
-  box.setAttribute("aria-label", `Mark ${p.title} as solved`);
-  box.addEventListener("change", () => {
-    box.checked ? solved.add(p.id) : solved.delete(p.id);
-    saveSolved();
-    render();
-  });
+  if (handle) {
+    // connected: ticks come from Codeforces only
+    box.disabled = true;
+    box.title = done ? "Solved on Codeforces" : "Will tick automatically when you solve it on Codeforces";
+  } else {
+    box.setAttribute("aria-label", `Mark ${p.title} as solved`);
+    box.addEventListener("change", () => {
+      box.checked ? manual.add(p.id) : manual.delete(p.id);
+      write(KEYS.manual, [...manual]);
+      render();
+    });
+  }
   tdCheck.appendChild(box);
-
-  const tdNum = el("td", "c-num", String(index));
 
   const tdTitle = el("td", "c-title");
   const a = el("a", "", p.title);
@@ -91,62 +205,57 @@ function renderRow(p, index) {
 
   const tdRating = el("td", "c-rating");
   tdRating.appendChild(el("span", "badge", String(p.rating)));
-
   const tdTopic = el("td", "c-topic");
   tdTopic.appendChild(el("span", "tag", p.topic));
 
-  tr.append(tdCheck, tdNum, tdTitle, tdRating, tdTopic);
+  tr.append(tdCheck, el("td", "c-num", String(index)), tdTitle, tdRating, tdTopic);
   return tr;
 }
 
-function renderSections() {
+function renderLevel() {
   const wrap = $("#sections");
   wrap.textContent = "";
-  let shown = 0;
+  const all = problems.filter((p) => p.rating === level);
+  const visible = all.filter(matches);
+  $("#empty").hidden = visible.length > 0;
+  if (!visible.length) return;
 
-  ratings().forEach((r) => {
-    const all = problems.filter((p) => p.rating === r);
-    const visible = all.filter(matches);
-    if (!visible.length) return;
-    shown += visible.length;
+  const done = all.filter((p) => isSolved(p.id)).length;
+  const head = el("div", "level-head");
+  head.appendChild(el("h2", "", `Level ${level}`));
+  head.appendChild(el("span", "level-count", `${done} / ${all.length} solved`));
+  const bar = el("div", "bar small");
+  const fill = el("div", "fill");
+  fill.style.width = `${pct(done, all.length)}%`;
+  bar.appendChild(fill);
+  head.appendChild(bar);
 
-    const done = all.filter((p) => solved.has(p.id)).length;
-    const sec = el("section", "level");
-    sec.id = `level-${r}`;
-
-    const head = el("div", "level-head");
-    head.appendChild(el("h2", "", `Level ${r}`));
-    head.appendChild(el("span", "level-count", `${done} / ${all.length}`));
-    const bar = el("div", "bar small");
-    const fill = el("div", "fill");
-    fill.style.width = `${pct(done, all.length)}%`;
-    bar.appendChild(fill);
-    head.appendChild(bar);
-    sec.appendChild(head);
-
-    const table = el("table");
-    const thead = el("thead");
-    const hr = el("tr");
-    ["", "#", "Problem", "Rating", "Topic"].forEach((h) => hr.appendChild(el("th", "", h)));
-    thead.appendChild(hr);
-    const tbody = el("tbody");
-    visible.forEach((p) => tbody.appendChild(renderRow(p, all.indexOf(p) + 1)));
-    table.append(thead, tbody);
-    sec.appendChild(table);
-    wrap.appendChild(sec);
-  });
-
-  $("#empty").hidden = shown > 0;
+  const table = el("table");
+  const thead = el("thead");
+  const hr = el("tr");
+  ["", "#", "Problem", "Rating", "Topic"].forEach((h) => hr.appendChild(el("th", "", h)));
+  thead.appendChild(hr);
+  const tbody = el("tbody");
+  visible.forEach((p) => tbody.appendChild(renderRow(p, all.indexOf(p) + 1)));
+  table.append(thead, tbody);
+  wrap.append(head, table);
 }
 
 function render() {
+  renderCf();
   renderOverall();
-  renderSections();
+  renderTabs();
+  renderTopics();
+  renderLevel();
 }
 
 // ---------- start ----------
 async function init() {
-  loadSolved();
+  manual = new Set(read(KEYS.manual, []));
+  cfSolved = new Set(read(KEYS.cf, []));
+  handle = read(KEYS.handle, "");
+  lastSync = read(KEYS.sync, 0);
+
   try {
     const res = await fetch("problems.json");
     if (!res.ok) throw new Error(res.status);
@@ -156,12 +265,26 @@ async function init() {
       "Could not load problems.json. If you opened index.html directly, run a local server instead (see README)."));
     return;
   }
-  renderNav();
-  renderTopics();
+
+  const saved = read(KEYS.level, null);
+  level = ratings().includes(saved) ? saved : ratings()[0];
   render();
 
-  $("#search").addEventListener("input", (e) => { filters.q = e.target.value; renderSections(); });
-  $("#topicSel").addEventListener("change", (e) => { filters.topic = e.target.value; renderSections(); });
-  $("#statusSel").addEventListener("change", (e) => { filters.status = e.target.value; renderSections(); });
+  $("#search").addEventListener("input", (e) => { filters.q = e.target.value; renderLevel(); });
+  $("#topicSel").addEventListener("change", (e) => { filters.topic = e.target.value; renderLevel(); });
+  $("#statusSel").addEventListener("change", (e) => { filters.status = e.target.value; renderLevel(); });
+  $("#cfConnect").addEventListener("click", connect);
+  $("#cfHandle").addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
+  $("#cfSync").addEventListener("click", syncNow);
+  $("#cfDisconnect").addEventListener("click", disconnect);
+
+  // Auto-sync: when connected, on load and whenever you come back to this tab.
+  if (handle) {
+    setMsg(lastSync ? `Last synced ${new Date(lastSync).toLocaleTimeString()}.` : "");
+    syncNow();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && handle && Date.now() - lastSync > 30000) syncNow();
+  });
 }
 init();

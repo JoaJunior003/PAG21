@@ -22,3 +22,9 @@ Edit `problems.json` only. Each entry:
 
 ## Files
 - `index.html` structure · `style.css` dark theme + mobile layout · `app.js` logic · `problems.json` data
+
+## Codeforces auto-tick
+Enter your handle on the page and click Connect. PAG21 reads your public submissions from the
+Codeforces API (`user.status`) in the browser and ticks any problem with an accepted (OK) verdict.
+No password or login is needed. While connected, ticks come only from Codeforces; Disconnect to tick by hand.
+It re-syncs on page load and when you return to the tab (or click Sync).
