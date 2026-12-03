@@ -1,11 +1,12 @@
 // PAG21 — loads problems.json, shows one difficulty level at a time,
 // and (optionally) auto-ticks problems using the public Codeforces API.
 const KEYS = {
-  manual: "pag21-solved",     // ticks made by hand (when not connected)
-  handle: "pag21-cf-handle",  // connected Codeforces handle
-  cf: "pag21-cf-solved",      // cached list of problems solved on Codeforces
-  sync: "pag21-cf-synced",    // time of last successful sync
-  level: "pag21-level",       // last selected difficulty
+  manual: "pag21-solved",
+  handle: "pag21-cf-handle",
+  cf: "pag21-cf-solved",
+  sync: "pag21-cf-synced",
+  level: "pag21-level",
+  theme: "pag21-theme",
 };
 const $ = (sel) => document.querySelector(sel);
 
@@ -15,6 +16,7 @@ let cfSolved = new Set();
 let handle = "";
 let level = null;
 let lastSync = 0;
+let syncInProgress = false;
 const filters = { q: "", topic: "all", status: "all" };
 
 // ---------- storage ----------
@@ -26,12 +28,29 @@ function write(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 
+// ---------- theme ----------
+function applyTheme(theme) {
+  const selected = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = selected;
+  const button = $("#themeToggle");
+  if (button) {
+    const lightIsActive = selected === "light";
+    button.textContent = lightIsActive ? "☾ Dark mode" : "☀ Light mode";
+    button.setAttribute("aria-label", `Switch to ${lightIsActive ? "dark" : "light"} mode`);
+    button.setAttribute("aria-pressed", String(lightIsActive));
+  }
+}
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(next);
+  write(KEYS.theme, next);
+}
+
 // ---------- helpers ----------
 const isSolved = (id) => manual.has(id) || cfSolved.has(id);
 const ratings = () => [...new Set(problems.map((p) => p.rating))].sort((a, b) => a - b);
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 
-// "1744C" -> https://codeforces.com/problemset/problem/1744/C (or use an explicit "url" field)
 function problemUrl(p) {
   if (p.url) return p.url;
   const m = p.id.match(/^(\d+)([A-Za-z]\d?)$/);
@@ -45,20 +64,21 @@ function el(tag, cls, text) {
 }
 
 // ---------- Codeforces sync ----------
-// Returns the Set of our problem ids that this handle has solved (verdict OK).
 async function fetchSolved(h) {
   const ours = new Set(problems.map((p) => p.id));
   let data;
   try {
     const res = await fetch(`https://codeforces.com/api/user.status?handle=${encodeURIComponent(h)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (e) {
     throw new Error("Could not reach Codeforces. Check your connection and try again.");
   }
   if (data.status !== "OK") throw new Error(data.comment || "Codeforces returned an error.");
+
   const solved = new Set();
   data.result.forEach((s) => {
-    if (s.verdict !== "OK" || !s.problem.contestId) return;
+    if (s.verdict !== "OK" || !s.problem.contestId || !s.problem.index) return;
     const id = `${s.problem.contestId}${s.problem.index}`;
     if (ours.has(id)) solved.add(id);
   });
@@ -72,21 +92,24 @@ function setMsg(text, isError) {
 }
 
 async function syncNow() {
-  if (!handle) return;
+  if (!handle || syncInProgress) return;
+  syncInProgress = true;
   const btn = $("#cfSync");
-  btn.disabled = true;
+  if (btn) btn.disabled = true;
   setMsg("Syncing with Codeforces…");
   try {
     cfSolved = await fetchSolved(handle);
     lastSync = Date.now();
     write(KEYS.cf, [...cfSolved]);
     write(KEYS.sync, lastSync);
-    setMsg("Synced just now. New accepted solutions tick automatically.");
+    setMsg("Synced just now. Accepted solutions are marked automatically.");
     render();
   } catch (e) {
     setMsg(e.message, true);
+  } finally {
+    syncInProgress = false;
+    if (btn) btn.disabled = false;
   }
-  btn.disabled = false;
 }
 
 async function connect() {
@@ -102,12 +125,13 @@ async function connect() {
     write(KEYS.handle, handle);
     write(KEYS.cf, [...cfSolved]);
     write(KEYS.sync, lastSync);
-    setMsg("Connected. New accepted solutions tick automatically.");
+    setMsg("Connected. Accepted solutions are marked automatically.");
     render();
   } catch (e) {
     setMsg(e.message, true);
+  } finally {
+    btn.disabled = false;
   }
-  btn.disabled = false;
 }
 
 function disconnect() {
@@ -161,7 +185,6 @@ function renderTopics() {
   sel.appendChild(new Option("All topics", "all"));
   const inLevel = problems.filter((p) => p.rating === level);
   [...new Set(inLevel.map((p) => p.topic))].sort().forEach((t) => sel.appendChild(new Option(t, t)));
-  // keep the chosen topic only if it exists in this level
   sel.value = [...sel.options].some((o) => o.value === current) ? current : "all";
   filters.topic = sel.value;
 }
@@ -177,13 +200,11 @@ function matches(p) {
 function renderRow(p, index) {
   const done = isSolved(p.id);
   const tr = el("tr", done ? "done" : "");
-
   const tdCheck = el("td", "c-check");
   const box = el("input");
   box.type = "checkbox";
   box.checked = done;
   if (handle) {
-    // connected: ticks come from Codeforces only
     box.disabled = true;
     box.title = done ? "Solved on Codeforces" : "Will tick automatically when you solve it on Codeforces";
   } else {
@@ -251,6 +272,9 @@ function render() {
 
 // ---------- start ----------
 async function init() {
+  applyTheme(read(KEYS.theme, "dark"));
+  $("#themeToggle").addEventListener("click", toggleTheme);
+
   manual = new Set(read(KEYS.manual, []));
   cfSolved = new Set(read(KEYS.cf, []));
   handle = read(KEYS.handle, "");
@@ -278,10 +302,13 @@ async function init() {
   $("#cfSync").addEventListener("click", syncNow);
   $("#cfDisconnect").addEventListener("click", disconnect);
 
-  // Auto-sync: when connected, on load and whenever you come back to this tab.
   if (handle) {
     setMsg(lastSync ? `Last synced ${new Date(lastSync).toLocaleTimeString()}.` : "");
     syncNow();
+    // Refresh while the page remains open; avoid overlapping requests.
+    window.setInterval(() => {
+      if (!document.hidden && handle && Date.now() - lastSync >= 60000) syncNow();
+    }, 15000);
   }
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && handle && Date.now() - lastSync > 30000) syncNow();

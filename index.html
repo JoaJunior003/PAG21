@@ -1,14 +1,23 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PAG21 — Practice Sheet</title>
+  <script>
+    // Apply the saved theme before the page is painted to avoid a flash.
+    try {
+      document.documentElement.dataset.theme =
+        localStorage.getItem("pag21-theme") || "dark";
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#top">PAG<span>21</span></a>
+    <button id="themeToggle" class="btn theme-toggle" type="button"
+      aria-label="Switch to light mode" aria-pressed="false">☀ Light mode</button>
   </header>
 
   <main id="top">
