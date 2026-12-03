@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PAG21 — Practice Sheet</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#top">PAG<span>21</span></a>
+    <nav id="nav" aria-label="Levels"></nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <h1>PAG21 Practice Sheet</h1>
+      <p>A hand-picked set of Codeforces problems, level by level. Solve, tick, repeat.</p>
+      <div class="overall">
+        <div class="overall-text"><strong id="overallCount">0 / 0</strong> solved <span id="overallPct">0%</span></div>
+        <div class="bar"><div id="overallBar" class="fill"></div></div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <input id="search" type="search" placeholder="Search problems…" aria-label="Search">
+      <select id="topicSel" aria-label="Topic"></select>
+      <select id="statusSel" aria-label="Status">
+        <option value="all">All</option>
+        <option value="unsolved">Unsolved</option>
+        <option value="solved">Solved</option>
+      </select>
+    </section>
+
+    <div id="sections"></div>
+    <p id="empty" class="empty" hidden>No problems match your filters.</p>
+  </main>
+
+  <footer>PAG21 · Progress is saved in this browser only.</footer>
+  <script src="app.js"></script>
+</body>
+</html>
